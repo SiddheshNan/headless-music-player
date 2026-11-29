@@ -33,10 +33,16 @@ headless_music_player/   the app
 tests/                   pytest; no sound card needed
 scripts/build_css.py     Tailwind standalone CLI + daisyUI
 scripts/build.py         release build
-docs/DESIGN.md           how it works
+client/                  Flutter mobile companion app
+docs/                    VitePress documentation site & DESIGN.md
 ```
 
 [docs/DESIGN.md](docs/DESIGN.md) explains how the pieces fit. Read the relevant section before changing how something behaves, and update it in the same pull request when you do.
+
+## Branches & Pull Requests
+
+- Target the **`dev`** branch for all pull requests.
+- `main` is the release branch; releases are tagged (`vX.Y.Z`) from `main`.
 
 ## Before you open a pull request
 
@@ -44,6 +50,7 @@ docs/DESIGN.md           how it works
 pytest
 ruff check .
 python scripts/build_css.py
+npm --prefix docs run docs:build   # if you edited docs/
 ```
 
 - Keep changes focused; one pull request per fix or feature.

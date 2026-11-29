@@ -1,0 +1,15 @@
+services:
+  headless-music-player:
+    build: .
+    image: headless-music-player:dev
+    container_name: music-player-dev
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    devices:
+      - /dev/snd
+    group_add:
+      - audio
+    volumes:
+      - ./music:/app/music
+      - ./data:/app/data

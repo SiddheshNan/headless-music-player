@@ -9,7 +9,26 @@ permissions:
   packages: write
 
 jobs:
+  test:
+    name: Lint and test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pipx run ruff check .
+      - name: Install & Test
+        env:
+          SDL_AUDIODRIVER: dummy
+        run: |
+          python -m venv .venv
+          .venv/bin/pip install -q ".[dev]"
+          .venv/bin/pytest -q
+
   release:
+    name: Build & publish GHCR image
+    needs: test
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -28,9 +47,11 @@ jobs:
       - name: Image tags
         run: |
           image="ghcr.io/${GITHUB_REPOSITORY,,}"
-          echo "TAGS=$image:${GITHUB_REF_NAME#v},$image:latest" >> "$GITHUB_ENV"
+          ver="${GITHUB_REF_NAME#v}"
+          minor="${ver%.*}"
+          echo "TAGS=$image:$ver,$image:$minor,$image:latest" >> "$GITHUB_ENV"
 
-      # arm64 covers 64-bit Raspberry Pi OS (Pi 3, 4, 5); amd64 is for testing on a PC.
+      # arm64 covers 64-bit Raspberry Pi OS (Pi 3, 4, 5); amd64 covers Linux PCs.
       - uses: docker/build-push-action@v6
         with:
           context: .
@@ -38,9 +59,13 @@ jobs:
           push: true
           tags: ${{ env.TAGS }}
 
-      - name: Publish
+      - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          flags="--generate-notes --verify-tag"
+          if [[ "$GITHUB_REF_NAME" == v0.* ]]; then
+            flags="$flags --prerelease"
+          fi
           gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1 || \
-            gh release create "$GITHUB_REF_NAME" --title "Headless Music Player $GITHUB_REF_NAME" --generate-notes --verify-tag --prerelease
+            gh release create "$GITHUB_REF_NAME" --title "Headless Music Player $GITHUB_REF_NAME" $flags

@@ -26,3 +26,8 @@ headless_music_player/static/css/vendor/
 .DS_Store
 Thumbs.db
 .env
+
+# VitePress docs
+docs/node_modules/
+docs/.vitepress/dist/
+docs/.vitepress/cache/

@@ -8,6 +8,10 @@ RUN python scripts/build_css.py
 
 FROM python:3.11-slim-bookworm
 
+LABEL org.opencontainers.image.source="https://github.com/SiddheshNan/headless-music-player" \
+      org.opencontainers.image.description="Play music on a headless Raspberry Pi or Linux PC and control it from any browser" \
+      org.opencontainers.image.licenses="MIT"
+
 # SDL (bundled in the pygame wheel) plays through ALSA.
 RUN apt-get update && apt-get install -y --no-install-recommends \
     libasound2-dev \

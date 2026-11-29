@@ -1,7 +1,6 @@
 services:
   headless-music-player:
-    build: .
-    image: headless-music-player
+    image: ghcr.io/siddheshnan/headless-music-player:latest
     container_name: music-player
     restart: unless-stopped
     ports:
@@ -11,7 +10,7 @@ services:
     group_add:
       - audio
     volumes:
-      # Your music: .mp3, .flac, .ogg and .wav files (subfolders are not scanned).
+      # Your music: .mp3, .flac, .ogg and .wav files.
       - ./music:/app/music
       # The saved state (state.json: queue, position, volume) and the cover art cache.
       - ./data:/app/data
