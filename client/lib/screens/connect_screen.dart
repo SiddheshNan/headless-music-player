@@ -4,6 +4,7 @@ import 'package:forui/forui.dart';
 
 import '../providers/player_providers.dart';
 import '../widgets/brand_logo.dart';
+import '../widgets/qr_scanner_sheet.dart';
 
 class ConnectScreen extends ConsumerStatefulWidget {
   const ConnectScreen({super.key});
@@ -48,6 +49,14 @@ class _ConnectScreenState extends ConsumerState<ConnectScreen> {
     });
   }
 
+  Future<void> _scanQr() async {
+    if (_connecting) return;
+    final scannedUrl = await showQrScannerSheet(context);
+    if (!mounted || scannedUrl == null) return;
+    _urlController.text = scannedUrl;
+    await _submit(scannedUrl);
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = context.theme.colors;
@@ -79,7 +88,7 @@ class _ConnectScreenState extends ConsumerState<ConnectScreen> {
                       ),
                       const SizedBox(height: 6),
                       Text(
-                        'Connect to your Raspberry Pi on the local network.',
+                        'Connect to your music player on the local network.',
                         textAlign: TextAlign.center,
                         style: typography.body.sm.copyWith(color: colors.mutedForeground),
                       ),
@@ -95,7 +104,7 @@ class _ConnectScreenState extends ConsumerState<ConnectScreen> {
                           FTextField(
                             control: FTextFieldControl.managed(controller: _urlController),
                             label: const Text('Player address'),
-                            hint: '192.168.1.42:8000 or raspberrypi.local',
+                            hint: '192.168.1.42:8000 or player.local',
                             description: const Text('Port 8000 is added automatically if omitted.'),
                             keyboardType: TextInputType.url,
                             textInputAction: .go,
@@ -113,15 +122,28 @@ class _ConnectScreenState extends ConsumerState<ConnectScreen> {
                             ),
                           ],
                           const SizedBox(height: 18),
-                          FButton(
-                            onPress: _connecting ? null : () => _submit(),
-                            prefix: _connecting
-                                ? const SizedBox.square(
-                                    dimension: 16,
-                                    child: FCircularProgress(),
-                                  )
-                                : const Icon(FLucideIcons.radio, size: 16),
-                            child: Text(_connecting ? 'Connecting…' : 'Connect'),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: FButton(
+                                  onPress: _connecting ? null : () => _submit(),
+                                  prefix: _connecting
+                                      ? const SizedBox.square(
+                                          dimension: 16,
+                                          child: FCircularProgress(),
+                                        )
+                                      : const Icon(FLucideIcons.radio, size: 16),
+                                  child: Text(_connecting ? 'Connecting…' : 'Connect'),
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              FButton(
+                                variant: FButtonVariant.outline,
+                                onPress: _connecting ? null : _scanQr,
+                                prefix: const Icon(FLucideIcons.qrCode, size: 16),
+                                child: const Text('Scan QR'),
+                              ),
+                            ],
                           ),
                         ],
                       ),

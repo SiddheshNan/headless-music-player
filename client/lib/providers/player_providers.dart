@@ -8,6 +8,7 @@ import '../models/player_models.dart';
 import '../services/api_client.dart';
 import '../services/notification_permission.dart';
 import '../services/remote_audio_handler.dart';
+import '../services/volume_key_service.dart';
 import '../utils/formatters.dart';
 
 const _prefActiveUrl = 'hmp.active_url';
@@ -158,6 +159,7 @@ class PlayerControllerState {
 class PlayerController extends Notifier<PlayerControllerState> {
   ApiClient? _api;
   Timer? _pollTimer;
+  Timer? _volumeKeyDebounce;
   bool _polling = false;
   bool _inForeground = true;
   bool _fetchingQueue = false;
@@ -170,16 +172,22 @@ class PlayerController extends Notifier<PlayerControllerState> {
 
     ref.onDispose(() {
       _stopPolling();
+      _volumeKeyDebounce?.cancel();
+      setVolumeKeyHandler(null);
+      setInterceptVolumeKeys(false);
       _api?.dispose();
       _api = null;
     });
 
     _stopPolling();
+    _volumeKeyDebounce?.cancel();
     _api?.dispose();
     _api = null;
 
     if (!config.isConfigured) {
       handler.attachApi(null);
+      setVolumeKeyHandler(null);
+      setInterceptVolumeKeys(false);
       return PlayerControllerState(stateReceivedAt: DateTime.now());
     }
 
@@ -189,6 +197,8 @@ class PlayerController extends Notifier<PlayerControllerState> {
     handler.onRemoteState = (nextState) {
       _applyPlayerState(nextState);
     };
+    setVolumeKeyHandler(adjustVolumeBy);
+    setInterceptVolumeKeys(false);
 
     Future.microtask(() {
       requestNotificationPermission();
@@ -203,8 +213,14 @@ class PlayerController extends Notifier<PlayerControllerState> {
 
   String? resolveCoverUrl(String? path) => _api?.resolveUrl(path);
 
+  void _syncVolumeKeyInterception() {
+    final isPlaying = state.player?.isPlaying ?? false;
+    setInterceptVolumeKeys(_inForeground && _api != null && isPlaying);
+  }
+
   void setForeground(bool foreground) {
     _inForeground = foreground;
+    _syncVolumeKeyInterception();
     if (_api == null) return;
     if (foreground) {
       _startPolling();
@@ -258,6 +274,7 @@ class PlayerController extends Notifier<PlayerControllerState> {
       lastNonZeroVolume: nextLastVolume,
       clearConnectionError: true,
     );
+    _syncVolumeKeyInterception();
 
     if (next.queueVersion != state.queue.version && !_fetchingQueue) {
       _refreshQueue(next.queueVersion);
@@ -339,6 +356,28 @@ class PlayerController extends Notifier<PlayerControllerState> {
   Future<void> prev() => _runAction((api) => api.prev());
   Future<void> seek(int positionMs) => _runAction((api) => api.seek(positionMs));
   Future<void> setVolume(double volume) => _runAction((api) => api.setVolume(volume));
+  void adjustVolumeBy(double delta) {
+    final currentPlayer = state.player;
+    final api = _api;
+    if (currentPlayer == null || api == null || !currentPlayer.isPlaying) return;
+
+    final nextVol = (currentPlayer.volume + delta).clamp(0.0, 1.0);
+    final nextLastVolume = nextVol > 0 ? nextVol : state.lastNonZeroVolume;
+    state = state.copyWith(
+      player: currentPlayer.copyWith(volume: nextVol),
+      lastNonZeroVolume: nextLastVolume,
+    );
+
+    _volumeKeyDebounce?.cancel();
+    _volumeKeyDebounce = Timer(const Duration(milliseconds: 110), () async {
+      try {
+        await setVolume(nextVol);
+      } catch (_) {
+        // Poll will resync if the request failed.
+      }
+    });
+  }
+
   Future<void> toggleMute() {
     final current = state.player?.volume ?? 0.5;
     final target = current > 0 ? 0.0 : state.lastNonZeroVolume;
@@ -396,18 +435,51 @@ class PlayerController extends Notifier<PlayerControllerState> {
   }) async {
     final api = _api;
     if (api == null) throw const ApiException('Not connected to a player.');
-    final updated = await api.updateSettings(
-      normalize: normalize,
-      loudnessTarget: loudnessTarget,
-      sendOutput: sendOutput,
-      output: output,
-    );
-    if (_api != api) return;
-    state = state.copyWith(settings: updated);
-    if (sendOutput) {
-      await refreshAudioOutputs();
+
+    final prevSettings = state.settings;
+    final prevOutputs = state.audioOutputs;
+
+    if (prevSettings != null) {
+      state = state.copyWith(
+        settings: PlayerSettings(
+          version: prevSettings.version,
+          normalize: normalize ?? prevSettings.normalize,
+          loudnessTarget: loudnessTarget ?? prevSettings.loudnessTarget,
+          loudnessTargets: prevSettings.loudnessTargets,
+          audioOutput: sendOutput ? output : prevSettings.audioOutput,
+          audioAvailable: prevSettings.audioAvailable,
+          audioError: prevSettings.audioError,
+          totalTracks: prevSettings.totalTracks,
+          analyzedCount: prevSettings.analyzedCount,
+          analysisRunning: prevSettings.analysisRunning,
+          musicDir: prevSettings.musicDir,
+          dataDir: prevSettings.dataDir,
+          maxUploadMb: prevSettings.maxUploadMb,
+        ),
+        audioOutputs: (sendOutput && prevOutputs != null)
+            ? AudioOutputs(devices: prevOutputs.devices, selected: output)
+            : prevOutputs,
+      );
     }
-    await pollNow();
+
+    try {
+      final updated = await api.updateSettings(
+        normalize: normalize,
+        loudnessTarget: loudnessTarget,
+        sendOutput: sendOutput,
+        output: output,
+      );
+      if (_api != api) return;
+      state = state.copyWith(settings: updated);
+      if (sendOutput) {
+        await refreshAudioOutputs();
+      }
+    } catch (e) {
+      if (_api == api) {
+        state = state.copyWith(settings: prevSettings, audioOutputs: prevOutputs);
+      }
+      rethrow;
+    }
   }
 }
 

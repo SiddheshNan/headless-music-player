@@ -136,6 +136,25 @@
     </div>
   </section>
 
+  {# ---------- Mobile app ---------- #}
+  <section class="mt-8" aria-labelledby="mobile-heading">
+    <h2 id="mobile-heading" class="mb-3 px-1 text-xs font-semibold uppercase tracking-wider text-base-content/50">Mobile app</h2>
+    <div class="card border border-base-300 bg-base-200/60">
+      <div class="flex flex-wrap items-center justify-between gap-5 p-5">
+        <div class="min-w-0 flex-1">
+          <span class="flex items-center gap-2 font-medium">{{ icon("qr-code", "size-4 text-primary") }} Connect phone</span>
+          <p class="mt-1 text-sm text-base-content/60">
+            Scan this QR code from the Headless Player mobile app to connect without typing the address.
+          </p>
+          <code class="mt-2 inline-block rounded bg-base-300/70 px-2 py-1 text-xs text-base-content/80">{{ connect_url }}</code>
+        </div>
+        <div class="shrink-0 overflow-hidden rounded-box border border-base-300 bg-white p-2 shadow-xs">
+          {{ connect_qr_svg|safe }}
+        </div>
+      </div>
+    </div>
+  </section>
+
   {# ---------- About ---------- #}
   <section class="mt-8" aria-labelledby="about-heading">
     <h2 id="about-heading" class="mb-3 px-1 text-xs font-semibold uppercase tracking-wider text-base-content/50">About</h2>

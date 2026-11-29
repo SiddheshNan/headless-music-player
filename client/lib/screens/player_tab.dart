@@ -185,11 +185,13 @@ class _PlayerTabState extends ConsumerState<PlayerTab> {
                           },
                         ),
                         tooltipBuilder: (_, value) => Text(formatMmSs((value * durationMs).round())),
-                        onEnd: (value) {
+                        onEnd: (value) async {
                           if (!canSeek) return;
-                          final targetMs = (value.max * durationMs).round();
-                          setState(() => _seekingFraction = null);
-                          _run(() => controller.seek(targetMs));
+                          final fraction = (_seekingFraction ?? value.max).clamp(0.0, 1.0);
+                          final targetMs = (fraction * durationMs).round();
+                          setState(() => _seekingFraction = fraction);
+                          await _run(() => controller.seek(targetMs));
+                          if (mounted) setState(() => _seekingFraction = null);
                         },
                       ),
                       const SizedBox(height: 4),
@@ -294,10 +296,12 @@ class _PlayerTabState extends ConsumerState<PlayerTab> {
                                   );
                                 },
                               ),
-                              onEnd: (value) {
+                              onEnd: (value) async {
                                 _volumeDebounce?.cancel();
-                                _run(() => controller.setVolume(value.max));
-                                Future.delayed(const Duration(milliseconds: 350), () {
+                                final targetVol = (_draggingVolume ?? value.max).clamp(0.0, 1.0);
+                                setState(() => _draggingVolume = targetVol);
+                                await _run(() => controller.setVolume(targetVol));
+                                Future.delayed(const Duration(milliseconds: 250), () {
                                   if (mounted) setState(() => _draggingVolume = null);
                                 });
                               },

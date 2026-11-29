@@ -12,12 +12,12 @@ String formatMmSs(int ms) {
   return '$minutes:${pad(seconds)}';
 }
 
-/// Normalizes a user-entered Raspberry Pi host/URL into a clean base URL.
+/// Normalizes a user-entered player host/URL into a clean base URL.
 ///
 /// Examples:
 /// - `192.168.1.42` -> `http://192.168.1.42:8000`
 /// - `192.168.1.42:8080` -> `http://192.168.1.42:8080`
-/// - `http://raspberrypi.local:8000/` -> `http://raspberrypi.local:8000`
+/// - `http://player.local:8000/` -> `http://player.local:8000`
 /// - `https://pi.home.arpa` -> `https://pi.home.arpa`
 String? normalizeServerUrl(String raw) {
   var value = raw.trim();

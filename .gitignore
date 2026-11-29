@@ -31,3 +31,15 @@ Thumbs.db
 docs/node_modules/
 docs/.vitepress/dist/
 docs/.vitepress/cache/
+
+# Flutter / Android client
+client/.dart_tool/
+client/.flutter-plugins
+client/.flutter-plugins-dependencies
+client/build/
+client/android/.gradle/
+client/android/local.properties
+client/android/**/GeneratedPluginRegistrant.java
+client/android/app/debug/
+client/android/app/profile/
+client/android/app/release/

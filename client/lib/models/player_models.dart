@@ -178,6 +178,22 @@ class PlayerState {
   bool get isPaused => status == 'paused';
   bool get isStopped => status == 'stopped';
 
+  PlayerState copyWith({double? volume}) => PlayerState(
+    version: version,
+    queueVersion: queueVersion,
+    libraryVersion: libraryVersion,
+    status: status,
+    positionMs: positionMs,
+    durationMs: durationMs,
+    volume: volume ?? this.volume,
+    shuffle: shuffle,
+    repeat: repeat,
+    audio: audio,
+    normalization: normalization,
+    current: current,
+    queue: queue,
+  );
+
   factory PlayerState.fromJson(Map<String, dynamic> json) => PlayerState(
     version: (json['version'] as num?)?.toInt() ?? 0,
     queueVersion: (json['queue_version'] as num?)?.toInt() ?? 0,

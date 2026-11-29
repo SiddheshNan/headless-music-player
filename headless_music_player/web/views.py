@@ -1,6 +1,9 @@
 """Server-rendered page and the partials the page script swaps in."""
 
-from flask import Blueprint, current_app, render_template
+import socket
+
+import segno
+from flask import Blueprint, current_app, render_template, request
 
 from ..config import SUPPORTED_EXTENSIONS
 from .serialize import queue_json, runtime, settings_json, state_json, track_json
@@ -34,9 +37,35 @@ def index():
     )
 
 
+def _connect_url() -> str:
+    """Return a LAN-reachable base URL for the mobile app QR code."""
+    host = request.host
+    hostname, sep, port = host.partition(":")
+    if hostname.lower() in {"localhost", "127.0.0.1", "::1"}:
+        try:
+            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+                sock.connect(("8.8.8.8", 80))
+                lan_ip = sock.getsockname()[0]
+            host = f"{lan_ip}{sep}{port}" if sep else lan_ip
+        except OSError:
+            pass
+    return f"{request.scheme}://{host}"
+
+
+def _qr_svg(url: str) -> str:
+    return segno.make(url).svg_inline(scale=4, border=2, dark="#111317", light="#FFFFFF")
+
+
 @views.get("/settings")
 def settings():
-    return render_template("settings.html", settings=settings_json(), devices=runtime().engine.output_devices())
+    connect_url = _connect_url()
+    return render_template(
+        "settings.html",
+        settings=settings_json(),
+        devices=runtime().engine.output_devices(),
+        connect_url=connect_url,
+        connect_qr_svg=_qr_svg(connect_url),
+    )
 
 
 @views.get("/partials/queue")

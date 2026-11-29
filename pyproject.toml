@@ -12,6 +12,7 @@ dependencies = [
     "mutagen>=1.47",
     "numpy>=1.24",
     "pygame>=2.5",
+    "segno>=1.6",
 ]
 
 [project.optional-dependencies]

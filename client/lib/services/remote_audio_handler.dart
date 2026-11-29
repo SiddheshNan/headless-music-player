@@ -1,12 +1,14 @@
+import 'dart:async';
+
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/foundation.dart';
 
 import '../models/player_models.dart';
 import 'api_client.dart';
 
-/// Bridges Android's MediaSession notification & lock-screen controls directly to the Raspberry Pi HTTP API.
+/// Bridges Android's MediaSession notification & lock-screen controls directly to the player HTTP API.
 ///
-/// No local audio is played on the phone; this handler mirrors the Pi's playback state into the system
+/// No local audio is played on the phone; this handler mirrors the player's playback state into the system
 /// media notification and forwards user actions (play, pause, next, prev, seek) over HTTP.
 class RemoteAudioHandler extends BaseAudioHandler with SeekHandler {
   ApiClient? _api;
@@ -17,6 +19,10 @@ class RemoteAudioHandler extends BaseAudioHandler with SeekHandler {
   bool? _lastAudioAvailable;
   int _lastSyncedPositionMs = 0;
   DateTime _lastSyncedAt = DateTime.fromMillisecondsSinceEpoch(0);
+  double _lastVolume = 0.5;
+  int _lastRemoteVolumeIndex = -1;
+  bool _isRemotePlayback = false;
+  Timer? _volumeDebounce;
 
   void attachApi(ApiClient? api) {
     _api = api;
@@ -25,7 +31,7 @@ class RemoteAudioHandler extends BaseAudioHandler with SeekHandler {
     }
   }
 
-  /// Syncs the Pi's latest [PlayerState] into Android's media notification without redundant redraws.
+  /// Syncs the player's latest [PlayerState] into Android's media notification without redundant redraws.
   void syncState(PlayerState state) {
     final track = state.current?.track;
     final current = state.current;
@@ -63,6 +69,9 @@ class RemoteAudioHandler extends BaseAudioHandler with SeekHandler {
     final positionDrifted = (state.positionMs - expectedPosMs).abs() > 1800;
 
     final statusChanged = state.status != _lastStatus || state.audio.available != _lastAudioAvailable;
+    final isPlaying = state.isPlaying && state.audio.available;
+    _lastVolume = state.volume.clamp(0.0, 1.0);
+    _syncRemoteVolume(isPlaying: isPlaying, volume: _lastVolume);
 
     if (statusChanged || trackChanged || positionDrifted) {
       _lastStatus = state.status;
@@ -70,7 +79,6 @@ class RemoteAudioHandler extends BaseAudioHandler with SeekHandler {
       _lastSyncedPositionMs = state.positionMs;
       _lastSyncedAt = now;
 
-      final isPlaying = state.isPlaying && state.audio.available;
       playbackState.add(
         PlaybackState(
           controls: [
@@ -95,10 +103,37 @@ class RemoteAudioHandler extends BaseAudioHandler with SeekHandler {
     }
   }
 
+  void _syncRemoteVolume({required bool isPlaying, required double volume}) {
+    if (isPlaying) {
+      final volumeIndex = (volume * 100).round().clamp(0, 100);
+      if (!_isRemotePlayback || volumeIndex != _lastRemoteVolumeIndex) {
+        _isRemotePlayback = true;
+        _lastRemoteVolumeIndex = volumeIndex;
+        androidPlaybackInfo.add(
+          RemoteAndroidPlaybackInfo(
+            volumeControlType: AndroidVolumeControlType.absolute,
+            maxVolume: 100,
+            volume: volumeIndex,
+          ),
+        );
+      }
+    } else if (_isRemotePlayback) {
+      _isRemotePlayback = false;
+      _lastRemoteVolumeIndex = -1;
+      androidPlaybackInfo.add(LocalAndroidPlaybackInfo());
+    }
+  }
+
   void clearNotification() {
+    _volumeDebounce?.cancel();
     _lastMediaSignature = null;
     _lastStatus = null;
     _lastAudioAvailable = null;
+    if (_isRemotePlayback) {
+      _isRemotePlayback = false;
+      _lastRemoteVolumeIndex = -1;
+      androidPlaybackInfo.add(LocalAndroidPlaybackInfo());
+    }
     mediaItem.add(null);
     playbackState.add(
       PlaybackState(
@@ -140,4 +175,33 @@ class RemoteAudioHandler extends BaseAudioHandler with SeekHandler {
 
   @override
   Future<void> seek(Duration position) => _dispatch((api) => api.seek(position.inMilliseconds));
+
+  @override
+  Future<void> androidSetRemoteVolume(int volumeIndex) async {
+    final targetVol = (volumeIndex / 100.0).clamp(0.0, 1.0);
+    _lastVolume = targetVol;
+    _syncRemoteVolume(isPlaying: true, volume: targetVol);
+    await _dispatch((api) => api.setVolume(targetVol));
+  }
+
+  @override
+  Future<void> androidAdjustRemoteVolume(AndroidVolumeDirection direction) async {
+    final double step;
+    if (direction == AndroidVolumeDirection.raise) {
+      step = 0.05;
+    } else if (direction == AndroidVolumeDirection.lower) {
+      step = -0.05;
+    } else {
+      return;
+    }
+
+    final targetVol = (_lastVolume + step).clamp(0.0, 1.0);
+    _lastVolume = targetVol;
+    _syncRemoteVolume(isPlaying: true, volume: targetVol);
+
+    _volumeDebounce?.cancel();
+    _volumeDebounce = Timer(const Duration(milliseconds: 110), () {
+      _dispatch((api) => api.setVolume(targetVol));
+    });
+  }
 }

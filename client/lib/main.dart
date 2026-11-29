@@ -20,7 +20,7 @@ Future<void> main() async {
     config: const AudioServiceConfig(
       androidNotificationChannelId: 'com.headlessplayer.channel.playback',
       androidNotificationChannelName: 'Headless Player Controls',
-      androidNotificationChannelDescription: 'Remote playback controls for your Raspberry Pi music player',
+      androidNotificationChannelDescription: 'Remote playback controls for your music player',
       androidNotificationIcon: 'drawable/ic_stat_player',
       androidNotificationOngoing: false,
       androidStopForegroundOnPause: false,

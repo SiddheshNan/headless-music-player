@@ -77,7 +77,7 @@ class _LibraryTabState extends ConsumerState<LibraryTab> {
                   ),
                   const SizedBox(height: 6),
                   Text(
-                    'Add .mp3, .flac, .ogg, or .wav files to the Pi’s music folder, then rescan.',
+                    'Add .mp3, .flac, .ogg, or .wav files to the player’s music folder, then rescan.',
                     textAlign: TextAlign.center,
                     style: typography.body.sm.copyWith(color: colors.mutedForeground),
                   ),

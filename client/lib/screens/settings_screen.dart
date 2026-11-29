@@ -18,7 +18,7 @@ class SettingsScreen extends ConsumerStatefulWidget {
 class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   Timer? _analysisPoll;
   bool _loading = true;
-  bool _saving = false;
+  bool _refreshingOutputs = false;
 
   @override
   void initState() {
@@ -49,13 +49,23 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   }
 
   Future<void> _update(Future<void> Function() fn) async {
-    setState(() => _saving = true);
     try {
       await fn();
     } catch (e) {
       if (mounted) showPlayerToast(context, e.toString(), isError: true);
+    }
+  }
+
+  Future<void> _refreshOutputs(PlayerController controller) async {
+    if (_refreshingOutputs) return;
+    setState(() => _refreshingOutputs = true);
+    try {
+      await controller.refreshAudioOutputs();
+      if (mounted) showPlayerToast(context, 'Output devices refreshed');
+    } catch (e) {
+      if (mounted) showPlayerToast(context, e.toString(), isError: true);
     } finally {
-      if (mounted) setState(() => _saving = false);
+      if (mounted) setState(() => _refreshingOutputs = false);
     }
   }
 
@@ -176,7 +186,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           ),
 
           const SizedBox(height: 24),
-          const _SectionTitle('Sound (Raspberry Pi)'),
+          const _SectionTitle('Sound'),
           if (_loading && settings == null)
             const Padding(
               padding: EdgeInsets.symmetric(vertical: 32),
@@ -212,39 +222,33 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                             FButton.icon(
                               variant: FButtonVariant.ghost,
                               size: FButtonSizeVariant.xs,
-                              onPress: _saving
-                                  ? null
-                                  : () => _update(() async {
-                                      await controller.refreshAudioOutputs();
-                                      if (context.mounted) showPlayerToast(context, 'Output devices refreshed');
-                                    }),
+                              onPress: _refreshingOutputs ? null : () => _refreshOutputs(controller),
                               child: Icon(FLucideIcons.refreshCw, size: 15, color: colors.mutedForeground),
                             ),
                           ],
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          'Headphone jack, HDMI, or USB DAC.',
+                          'Select the playback audio device.',
                           style: typography.body.xs.copyWith(color: colors.mutedForeground),
                         ),
                         const SizedBox(height: 12),
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 8,
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            _OutputChip(
+                            _OutputOption(
                               label: 'System default',
                               selected: (outputs?.selected ?? settings.audioOutput) == null,
-                              enabled: !_saving,
                               onTap: () => _update(() => controller.updateSettings(sendOutput: true, output: null)),
                             ),
-                            for (final device in outputs?.devices ?? const <String>[])
-                              _OutputChip(
+                            for (final device in outputs?.devices ?? const <String>[]) ...[
+                              const SizedBox(height: 8),
+                              _OutputOption(
                                 label: device.replaceAll('\n', ' · '),
                                 selected: (outputs?.selected ?? settings.audioOutput) == device,
-                                enabled: !_saving,
                                 onTap: () => _update(() => controller.updateSettings(sendOutput: true, output: device)),
                               ),
+                            ],
                           ],
                         ),
                       ],
@@ -285,7 +289,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         const SizedBox(width: 12),
                         FSwitch(
                           value: settings.normalize,
-                          enabled: !_saving,
                           onChange: (value) => _update(() => controller.updateSettings(normalize: value)),
                         ),
                       ],
@@ -320,7 +323,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                           ? FButtonVariant.primary
                                           : FButtonVariant.secondary,
                                       size: FButtonSizeVariant.sm,
-                                      onPress: (settings.normalize && !_saving)
+                                      onPress: settings.normalize
                                           ? () => _update(() => controller.updateSettings(loudnessTarget: name))
                                           : null,
                                       child: Text('${name[0].toUpperCase()}${name.substring(1)}'),
@@ -376,7 +379,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             ),
 
             const SizedBox(height: 24),
-            const _SectionTitle('About Pi Player'),
+            const _SectionTitle('About Player'),
             FCard(
               child: Column(
                 children: [
@@ -423,27 +426,61 @@ class _SectionTitle extends StatelessWidget {
   }
 }
 
-class _OutputChip extends StatelessWidget {
+class _OutputOption extends StatelessWidget {
   final String label;
   final bool selected;
-  final bool enabled;
   final VoidCallback onTap;
 
-  const _OutputChip({
+  const _OutputOption({
     required this.label,
     required this.selected,
-    required this.enabled,
     required this.onTap,
   });
 
   @override
-  Widget build(BuildContext context) => FButton(
-    variant: selected ? FButtonVariant.primary : FButtonVariant.outline,
-    size: FButtonSizeVariant.sm,
-    mainAxisSize: MainAxisSize.min,
-    onPress: enabled ? onTap : null,
-    child: Text(label),
-  );
+  Widget build(BuildContext context) {
+    final colors = context.theme.colors;
+    final typography = context.theme.typography;
+
+    return FTappable(
+      onPress: onTap,
+      builder: (_, variants, _) {
+        final pressed = variants.contains(FTappableVariant.pressed);
+        return Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          decoration: BoxDecoration(
+            color: selected
+                ? colors.primary.withValues(alpha: 0.14)
+                : (pressed ? colors.secondary.withValues(alpha: 0.7) : colors.secondary.withValues(alpha: 0.45)),
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(
+              color: selected ? colors.primary : colors.border,
+              width: selected ? 1.5 : 1,
+            ),
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  label,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: typography.body.sm.copyWith(
+                    color: selected ? colors.primary : colors.foreground,
+                    fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                  ),
+                ),
+              ),
+              if (selected) ...[
+                const SizedBox(width: 8),
+                Icon(FLucideIcons.check, size: 16, color: colors.primary),
+              ],
+            ],
+          ),
+        );
+      },
+    );
+  }
 }
 
 class _InfoRow extends StatelessWidget {
